@@ -151,7 +151,7 @@ function render(){
     <div class="leghead"><h2>【${esc(L.name)}】</h2>
       <label>出発点の真高<input data-l="${li}" data-f="start" value="${esc(L.start)}" inputmode="decimal"></label>
       <label>到着点の既知高<input data-l="${li}" data-f="known" value="${esc(L.known)}" inputmode="decimal" placeholder="任意"></label>
-      ${li===1?`<label>測点の並び<select id="order"><option value="same"${S.order!=='rev'?' selected':''}>往と同じ順</option><option value="rev"${S.order==='rev'?' selected':''}>往の逆順</option></select></label>`:''}</div>
+      ${li===1?`<label>測点の並び<select id="order"><option value="same"${S.order!=='rev'?' selected':''}>往と同じ順</option><option value="rev"${S.order==='rev'?' selected':''}>往の逆順</option></select></label><button id="copyp">往の測点を写す</button>`:''}</div>
     <div class="scroll"><table><thead><tr>${COLS.map(c=>`<th>${c[1]}</th>`).join('')}<th></th></tr></thead>
     <tbody>${L.rows.map((r,ri)=>rowHTML(li,ri,r)).join('')}</tbody></table></div>
     <div class="sum" data-sum="${li}"></div>
@@ -196,8 +196,9 @@ function appendRow(li){
   if(tb)tb.insertAdjacentHTML('beforeend',rowHTML(li,L.rows.length-1,L.rows[L.rows.length-1]));
 }
 // 往の測点を復へ写す（復で自分で打った測点は上書きしない）
-function sync(){
+function sync(force){
   const go=S.legs[0],back=S.legs[1];if(!go||!back)return;
+  if(force)back.rows.forEach(r=>{r.auto=true});
   let names=go.rows.map(r=>r.p.trim()).filter(Boolean);
   if(S.order==='rev')names=names.reverse();
   while(back.rows.length<names.length+1)appendRow(1);
@@ -228,6 +229,7 @@ document.addEventListener('change',e=>{
 });
 document.addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;
+  if(t.id==='copyp'){sync(true);touch();update();toast('往の測点を復に写しました');return}
   if(t.dataset.add!=null){S.legs[+t.dataset.add].rows.push(blankRow());render();
     const ins=document.querySelectorAll(`[data-leg="${t.dataset.add}"] tbody tr:last-child input`);ins[0]&&ins[0].focus();}
   if(t.dataset.del){const[l,r]=t.dataset.del.split('-').map(Number);const L=S.legs[l];
@@ -246,6 +248,11 @@ document.getElementById('copy').onclick=async()=>{
   try{await navigator.clipboard.writeText(lines.join('\n'));toast('コピーしました。Excelやメモに貼り付けできます')}catch(e){toast('コピーできませんでした')}
 };
 render();
+// 前の版で保存された復の測点（自動フラグなし）で、往にも同じ名前があるものは自動扱いにする
+{const go=S.legs[0],back=S.legs[1];
+ if(go&&back){const n=go.rows.map(r=>r.p.trim()).filter(Boolean);
+  back.rows.forEach((r,i)=>{if(r.auto===undefined&&r.p&&n.includes(r.p))r.auto=true})}}
+sync();update();
 }
 </script>
 </main>
