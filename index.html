@@ -34,6 +34,7 @@ h1{font:700 clamp(26px,6vw,40px)/1.05 "Noto Sans JP",sans-serif;margin:0;letter-
   <h1>縦断測量観測計算簿</h1>
   <div class="tools">
     <button id="copy">表をコピー</button>
+    <button id="listbtn">保存した計算簿</button>
     <button id="reset">新しい計算簿</button>
   </div>
 </header>
@@ -44,7 +45,7 @@ h1{font:700 clamp(26px,6vw,40px)/1.05 "Noto Sans JP",sans-serif;margin:0;letter-
   <label>日付<input data-k="date" placeholder="7月3日"></label>
   <label>観測者<input data-k="obs"></label>
 </div>
-<p class="note" id="sample">最初はサンプルの数字が入っています。上書きするか「新しい計算簿」で空にして使ってください。</p>
+<p class="note" id="sample">最初はサンプルの数字が入っています。上書きするか「新しい計算簿」で空にして使ってください。計算簿は「保存した計算簿」に残り、あとから開き直せます。</p>
 
 <style>
 .leg{margin-top:28px}
@@ -79,8 +80,16 @@ td.x button{border:0;min-height:40px;padding:0 10px;color:var(--mute);background
 .help h3{font-size:15px;color:var(--ink);margin:0 0 4px}
 .dlg{position:fixed;inset:0;background:rgb(0 0 0/.45);display:none;place-items:center;padding:16px}
 .dlg.on{display:grid}
+.dlg{z-index:5}#dlg{z-index:6}
 .dlg div{background:var(--bg);border-radius:12px;padding:20px;max-width:360px}
 .dlg p{margin:0 0 16px}
+#list>div{width:min(440px,100%);max-height:80vh;overflow:auto}
+#list h3{margin:0 0 10px;font-size:18px}
+.nt{display:flex;gap:8px;align-items:center;border-top:1px solid var(--line);padding:8px 0}
+.nt .o{flex:1;text-align:left;border:0;padding:6px 0;background:transparent;line-height:1.35}
+.nt .o small{display:block;color:var(--mute);font-size:13px}
+.nt.cur .o{color:var(--acc);font-weight:600}
+.nt .d{color:var(--ng);border-color:transparent}
 .dlg .row{display:flex;gap:8px;justify-content:end}
 #go{background:var(--ng);color:#fff;border-color:var(--ng)}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;display:none}
@@ -98,7 +107,8 @@ td.x button{border:0;min-height:40px;padding:0 10px;color:var(--mute);background
   ・表の最後の行に入力すると、下に空の行が自動で増えます。
 </div>
 
-<div class="dlg" id="dlg"><div><p>今の入力を消して、新しい計算簿にしますか？</p><div class="row"><button id="no">やめる</button><button id="go">消して新しくする</button></div></div></div>
+<div class="dlg" id="dlg"><div><p id="dlgmsg"></p><div class="row"><button id="no">やめる</button><button id="go">削除する</button></div></div></div>
+<div class="dlg" id="list"><div><h3>保存した計算簿</h3><div id="notes"></div><div class="row" style="margin-top:12px"><button id="close">閉じる</button></div></div></div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -109,10 +119,25 @@ const sample=()=>({info:{weather:'晴れ'},legs:[
   {name:'往',start:'10.000',known:'10.240',rows:[{p:'KBM.1',d:'',bs:'1.441',fs:'',note:''},{p:'KBM.2',d:'',bs:'',fs:'1.201',note:''},blankRow(),blankRow()]},
   {name:'復',start:'10.000',known:'10.240',rows:[{p:'KBM.1',auto:true,d:'',bs:'1.450',fs:'',note:''},{p:'KBM.2',auto:true,d:'',bs:'',fs:'1.210',note:''},blankRow(),blankRow()]}]});
 const empty=()=>({info:{},legs:['往','復'].map(n=>({name:n,start:'',known:'',rows:Array.from({length:6},blankRow)}))});
-let S,isSample=false;
-try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-if(!S||!S.legs){S=sample();isSample=true}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+// 複数の計算簿を保存する。前の版の1冊分(KEY)は最初の1冊として引き継ぐ
+const DBKEY='jyudan-notes-v1';
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+let DB=null,S,isSample=false;
+try{DB=JSON.parse(localStorage.getItem(DBKEY))}catch(e){}
+if(!DB||!Array.isArray(DB.notes)){
+  DB={cur:null,notes:[]};
+  let old=null;try{old=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+  if(old&&old.legs){const id=newId();DB.notes.push({id,upd:Date.now(),data:old});DB.cur=id}
+}
+const curNote=()=>DB.notes.find(n=>n.id===DB.cur);
+if(curNote())S=curNote().data;else{S=sample();isSample=true;DB.cur=null}
+const save=()=>{
+  if(isSample)return;
+  let n=curNote();
+  if(!n){n={id:newId(),upd:Date.now(),data:S};DB.notes.unshift(n);DB.cur=n.id}
+  n.data=S;n.upd=Date.now();
+  try{localStorage.setItem(DBKEY,JSON.stringify(DB))}catch(e){}
+};
 const num=v=>{if(v===''||v==null)return null;const n=parseFloat(String(v).replace(/[^\d.\-]/g,''));return isNaN(n)?null:n};
 const f3=v=>v==null?'':v.toFixed(3);
 const mm=v=>v==null?'—':(v>0?'+':'')+Math.round(v*1000)+' mm';
@@ -236,9 +261,37 @@ document.addEventListener('click',e=>{
     L.rows.splice(r,1);if(!L.rows.length)L.rows.push(blankRow());render();if(l===0){sync();update()}}
 });
 const dlg=document.getElementById('dlg');
-document.getElementById('reset').onclick=()=>dlg.classList.add('on');
-document.getElementById('no').onclick=()=>dlg.classList.remove('on');
-document.getElementById('go').onclick=()=>{S=empty();isSample=false;dlg.classList.remove('on');render();};
+// 新しい計算簿：今のものは一覧に残したまま、空の1冊を作る
+document.getElementById('reset').onclick=()=>{
+  save();S=empty();isSample=false;DB.cur=null;save();render();window.scrollTo(0,0);toast('新しい計算簿を作りました（前のものは保存一覧にあります）');
+};
+const list=document.getElementById('list');
+const fmt=t=>{const d=new Date(t);return `${d.getMonth()+1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')}`};
+function drawList(){
+  const box=document.getElementById('notes');
+  if(!DB.notes.length){box.innerHTML='<p class="note">まだ保存された計算簿はありません。</p>';return}
+  box.innerHTML=[...DB.notes].sort((a,b)=>b.upd-a.upd).map(n=>{
+    const d=n.data,i=d.info||{},R=d.legs&&d.legs[0]?calc(d.legs[0]):null;
+    const title=[i.place,i.date].filter(Boolean).join('　')||'名前なし';
+    const sub=`更新 ${fmt(n.upd)}`+(R&&R.endGH!=null?`　往の到着 ${R.endGH.toFixed(3)}`:'');
+    return `<div class="nt${n.id===DB.cur?' cur':''}"><button class="o" data-open="${n.id}">${esc(title)}<small>${esc(sub)}</small></button><button class="d" data-rm="${n.id}" aria-label="削除">削除</button></div>`}).join('');
+}
+document.getElementById('listbtn').onclick=()=>{save();drawList();list.classList.add('on')};
+document.getElementById('close').onclick=()=>list.classList.remove('on');
+let rmId=null;
+document.getElementById('notes').onclick=e=>{
+  const o=e.target.closest('[data-open]'),r=e.target.closest('[data-rm]');
+  if(o){const n=DB.notes.find(x=>x.id===o.dataset.open);if(n){DB.cur=n.id;S=n.data;isSample=false;render();list.classList.remove('on');window.scrollTo(0,0)}}
+  if(r){rmId=r.dataset.rm;const n=DB.notes.find(x=>x.id===rmId),i=(n&&n.data.info)||{};
+    document.getElementById('dlgmsg').textContent=`「${[i.place,i.date].filter(Boolean).join(' ')||'名前なし'}」を削除しますか？元に戻せません。`;dlg.classList.add('on')}
+};
+document.getElementById('no').onclick=()=>{rmId=null;dlg.classList.remove('on')};
+document.getElementById('go').onclick=()=>{
+  DB.notes=DB.notes.filter(n=>n.id!==rmId);
+  if(DB.cur===rmId){const n=DB.notes[0];if(n){DB.cur=n.id;S=n.data}else{DB.cur=null;S=empty()}isSample=false;render()}
+  try{localStorage.setItem(DBKEY,JSON.stringify(DB))}catch(e){}
+  rmId=null;dlg.classList.remove('on');drawList();
+};
 const toast=m=>{const t=document.getElementById('toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',1800)};
 document.getElementById('copy').onclick=async()=>{
   const lines=['縦断測量観測計算簿',`場所\t${S.info.place||''}\t天候\t${S.info.weather||''}\t測器\t${S.info.inst||''}\t日付\t${S.info.date||''}\t観測者\t${S.info.obs||''}`];
