@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>縦断測量観測計算簿</title>
+<meta name="claude:search" content="縦断測量（水準測量）の観測計算簿を入力するウェブアプリ。往と復の野帳に後視・前視・距離を入れると、器械高・真高・閉合差の補正量・往復較差をその場で自動計算する。紙の計算簿に似た表のレイアウト。レベル測量、器高式の野帳計算ツール。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d0e18);--ink:light-dark(#14110f,#ecebf3);--mute:light-dark(#646872,#9a9cab);--line:light-dark(#d9dbe1,#2a2c3c);--soft:light-dark(#f3f4f7,#161828);--acc:light-dark(#1d2bd8,#8d97ff);--accs:light-dark(#e8eaff,#1d2150);--ok:light-dark(#0f7a3a,#5fd38f);--ng:light-dark(#c0261b,#ff7a6e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+.scroll{overflow-x:auto}
+main{max-width:1100px;margin:0 auto;padding:20px 16px 60px}
+button{font:inherit;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<style>
+header{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px;border-bottom:3px solid var(--ink);padding-bottom:12px}
+h1{font:700 clamp(26px,6vw,40px)/1.05 "Noto Sans JP",sans-serif;margin:0;letter-spacing:.04em}
+.tools{display:flex;gap:8px;flex-wrap:wrap}
+.info{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px;margin:16px 0 8px}
+.info label{display:flex;flex-direction:column;font-size:13px;color:var(--mute)}
+.info input{font:16px Inter,"Noto Sans JP",sans-serif;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);margin-top:2px}
+.note{font-size:13px;color:var(--mute);margin:4px 0 0}
+</style>
+<header>
+  <h1>縦断測量観測計算簿</h1>
+  <div class="tools">
+    <button id="copy">表をコピー</button>
+    <button id="reset">新しい計算簿</button>
+  </div>
+</header>
+<div class="info">
+  <label>場所<input data-k="place" placeholder="例：〇〇市〇〇番地先"></label>
+  <label>天候<input data-k="weather" placeholder="晴れ"></label>
+  <label>測器 No.<input data-k="inst" placeholder="RX-28"></label>
+  <label>日付<input data-k="date" placeholder="7月3日"></label>
+  <label>観測者<input data-k="obs"></label>
+</div>
+<p class="note" id="sample">最初はサンプルの数字が入っています。上書きするか「新しい計算簿」で空にして使ってください。</p>
+
+<style>
+.leg{margin-top:28px}
+.leghead{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-bottom:10px}
+.leghead h2{font:700 24px/1 "Noto Sans JP",sans-serif;margin:0;color:var(--acc)}
+.leghead label{font-size:13px;color:var(--mute);display:flex;align-items:center;gap:6px}
+.leghead input{width:100px;font:16px Inter,sans-serif;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);text-align:right}
+table{border-collapse:collapse;width:100%;min-width:780px;font-variant-numeric:tabular-nums}
+th{background:var(--soft);font:500 14px "Noto Sans JP",sans-serif;padding:8px 6px;border:1px solid var(--line);white-space:nowrap}
+td{border:1px solid var(--line);padding:0;height:44px}
+td input{width:100%;height:44px;border:0;background:transparent;color:var(--ink);font:16px Inter,"Noto Sans JP",sans-serif;padding:0 8px}
+td input.n{text-align:right}
+td.c{background:var(--accs);text-align:right;padding:0 8px;font-weight:600}
+td.c.gh{color:var(--acc);font-size:17px}
+td.x{width:44px;text-align:center}
+td.x button{border:0;min-height:40px;padding:0 10px;color:var(--mute);background:transparent}
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:1px;background:var(--line);border:1px solid var(--line);margin-top:10px}
+.sum div{background:var(--bg);padding:10px 12px}
+.sum b{display:block;font-size:13px;font-weight:500;color:var(--mute)}
+.sum span{font:600 20px Inter,sans-serif}
+.add{margin-top:10px}
+</style>
+<div id="legs"></div>
+
+<style>
+.total{margin-top:32px;background:var(--acc);color:#fff;border-radius:10px;padding:18px 20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:14px}
+.total b{display:block;font-size:13px;font-weight:500;opacity:.85}
+.total span{font:600 26px Inter,sans-serif}
+.help{margin-top:28px;font-size:14px;color:var(--mute);line-height:1.8}
+.help h3{font-size:15px;color:var(--ink);margin:0 0 4px}
+.dlg{position:fixed;inset:0;background:rgb(0 0 0/.45);display:none;place-items:center;padding:16px}
+.dlg.on{display:grid}
+.dlg div{background:var(--bg);border-radius:12px;padding:20px;max-width:360px}
+.dlg p{margin:0 0 16px}
+.dlg .row{display:flex;gap:8px;justify-content:end}
+#go{background:var(--ng);color:#fff;border-color:var(--ng)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;display:none}
+</style>
+<section class="total" id="total"></section>
+
+<div class="help">
+  <h3>計算のしかた（器高式）</h3>
+  器械高 ＝ 真高 ＋ 後視　／　真高 ＝ ひとつ前の器械高 − 前視<br>
+  ・各表の1行目は既知点です。「出発点の真高」に高さを入れてください。<br>
+  ・移器点は同じ行に前視と後視の両方を入れます。前視だけの行は中間点として扱います。<br>
+  ・「到着点の既知高」を入れると閉合差を出し、距離の比で補正量を配分します。距離が空欄のときは器械の据え付け回数で配分します。<br>
+  ・距離は前の点からの区間距離です。
+</div>
+
+<div class="dlg" id="dlg"><div><p>今の入力を消して、新しい計算簿にしますか？</p><div class="row"><button id="no">やめる</button><button id="go">消して新しくする</button></div></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+const KEY='jyudan-note-v1';
+const blankRow=()=>({p:'',d:'',bs:'',fs:'',note:''});
+const sample=()=>({info:{weather:'晴れ'},legs:[
+  {name:'往',start:'10.000',known:'10.240',rows:[{p:'KBM.1',d:'',bs:'1.441',fs:'',note:''},{p:'KBM.2',d:'',bs:'',fs:'1.201',note:''},blankRow(),blankRow()]},
+  {name:'復',start:'10.000',known:'10.240',rows:[{p:'KBM.1',d:'',bs:'1.450',fs:'',note:''},{p:'KBM.2',d:'',bs:'',fs:'1.210',note:''},blankRow(),blankRow()]}]});
+const empty=()=>({info:{},legs:['往','復'].map(n=>({name:n,start:'',known:'',rows:Array.from({length:6},blankRow)}))});
+let S,isSample=false;
+try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!S||!S.legs){S=sample();isSample=true}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const num=v=>{if(v===''||v==null)return null;const n=parseFloat(String(v).replace(/[^\d.\-]/g,''));return isNaN(n)?null:n};
+const f3=v=>v==null?'':v.toFixed(3);
+const mm=v=>v==null?'—':(v>0?'+':'')+Math.round(v*1000)+' mm';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function calc(L){
+  const st=num(L.start),out=[];let ih=null,cumD=0,setups=0,anyD=false,last=-1;
+  L.rows.forEach((r,i)=>{
+    const bs=num(r.bs),fs=num(r.fs),d=num(r.d);let gh=null;
+    if(d!=null){cumD+=d;anyD=true}
+    if(i===0)gh=st;else if(fs!=null&&ih!=null)gh=ih-fs;
+    if(bs!=null&&gh!=null){ih=gh+bs;setups++}
+    if(gh!=null)last=i;
+    out.push({ih:(bs!=null||i===0)&&gh!=null&&bs!=null?ih:null,gh,cumD,setups:bs!=null?setups-1:setups,fsTP:fs!=null&&(bs!=null),bs,fs});
+  });
+  // 検算用: 移器点と最終点の前視
+  let sBS=0,sFS=0;out.forEach((o,i)=>{if(i<=last){if(o.bs!=null&&i<last)sBS+=o.bs;if(o.fs!=null&&(o.bs!=null||i===last))sFS+=o.fs}});
+  const endGH=last>0?out[last].gh:null,known=num(L.known);
+  const err=endGH!=null&&known!=null?endGH-known:null;
+  const W=last>0?(anyD?out[last].cumD:out[last].setups):0;
+  out.forEach((o,i)=>{o.corr=null;o.adj=null;
+    if(o.gh==null)return;
+    if(err!=null&&W>0){const w=anyD?o.cumD:o.setups;o.corr=i===0?0:-err*w/W}
+    o.adj=o.gh+(o.corr||0)});
+  return{out,endGH,err,sBS,sFS,st,last,endName:last>0?L.rows[last].p:''};
+}
+
+const COLS=[['p','測点',''],['d','距離 (m)','n'],['bs','後視','n'],['ih','器械高','c'],['fs','前視','n'],['corr','補正量','c'],['gh','真高','c gh'],['note','備考','']];
+function rowHTML(li,ri,r){
+  return '<tr>'+COLS.map(([k,,t])=>t.startsWith('c')?`<td class="${t}" data-o="${k}"></td>`:`<td><input data-l="${li}" data-r="${ri}" data-f="${k}" value="${esc(r[k])}" class="${t}" ${t==='n'?'inputmode="decimal"':''} aria-label="${k}"></td>`).join('')+`<td class="x"><button data-del="${li}-${ri}" aria-label="行を削除">×</button></td></tr>`;
+}
+function render(){
+  document.getElementById('legs').innerHTML=S.legs.map((L,li)=>`
+  <section class="leg" data-leg="${li}">
+    <div class="leghead"><h2>【${esc(L.name)}】</h2>
+      <label>出発点の真高<input data-l="${li}" data-f="start" value="${esc(L.start)}" inputmode="decimal"></label>
+      <label>到着点の既知高<input data-l="${li}" data-f="known" value="${esc(L.known)}" inputmode="decimal" placeholder="任意"></label></div>
+    <div class="scroll"><table><thead><tr>${COLS.map(c=>`<th>${c[1]}</th>`).join('')}<th></th></tr></thead>
+    <tbody>${L.rows.map((r,ri)=>rowHTML(li,ri,r)).join('')}</tbody></table></div>
+    <div class="sum" data-sum="${li}"></div>
+    <button class="add" data-add="${li}">＋ 行を追加</button>
+  </section>`).join('');
+  document.querySelectorAll('.info input').forEach(i=>i.value=S.info[i.dataset.k]||'');
+  document.getElementById('sample').style.display=isSample?'':'none';
+  update();
+}
+function update(){
+  const res=S.legs.map(L=>calc(L));
+  res.forEach((R,li)=>{
+    const trs=document.querySelectorAll(`[data-leg="${li}"] tbody tr`);
+    R.out.forEach((o,ri)=>{const tr=trs[ri];if(!tr)return;
+      tr.querySelector('[data-o=ih]').textContent=f3(o.ih);
+      tr.querySelector('[data-o=corr]').textContent=o.corr==null?'':(o.corr>=0?'+':'')+o.corr.toFixed(3);
+      tr.querySelector('[data-o=gh]').textContent=f3(o.adj)});
+    const diff=R.endGH!=null&&R.st!=null?R.endGH-R.st:null;
+    const chk=diff!=null?Math.abs((R.sBS-R.sFS)-diff)<1e-9:null;
+    document.querySelector(`[data-sum="${li}"]`).innerHTML=[
+      ['ΣBS',R.sBS.toFixed(3)],['ΣFS（移器点・到着点）',R.sFS.toFixed(3)],
+      ['高低差',diff==null?'—':(diff>0?'+':'')+diff.toFixed(3)],
+      ['検算 ΣBS−ΣFS',chk==null?'—':`<span style="color:var(--${chk?'ok':'ng'})">${chk?'OK':'ずれあり'}</span>`],
+      ['閉合差',mm(R.err)]].map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join('');
+  });
+  const a=res[0],b=res[1];
+  const ka=a&&a.endGH!=null&&b&&b.endGH!=null?a.endGH-b.endGH:null;
+  const avg=ka!=null?(a.endGH+b.endGH)/2:null;
+  const nm=(a&&a.endName)||'到着点';
+  document.getElementById('total').innerHTML=[
+    ['往の真高（'+esc(nm)+'）',a&&a.endGH!=null?a.endGH.toFixed(3):'—'],
+    ['復の真高（'+esc((b&&b.endName)||'到着点')+'）',b&&b.endGH!=null?b.endGH.toFixed(3):'—'],
+    ['往復較差',mm(ka)],['平均の真高',avg==null?'—':avg.toFixed(3)]].map(([x,y])=>`<div><b>${x}</b><span>${y}</span></div>`).join('');
+  save();
+}
+const touch=()=>{if(isSample){isSample=false;document.getElementById('sample').style.display='none'}};
+document.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.dataset.k){S.info[t.dataset.k]=t.value;touch();save();return}
+  if(t.dataset.l==null)return;
+  const L=S.legs[+t.dataset.l];
+  if(t.dataset.r!=null)L.rows[+t.dataset.r][t.dataset.f]=t.value;else L[t.dataset.f]=t.value;
+  touch();update();
+});
+document.addEventListener('click',e=>{
+  const t=e.target.closest('button');if(!t)return;
+  if(t.dataset.add!=null){S.legs[+t.dataset.add].rows.push(blankRow());render();
+    const ins=document.querySelectorAll(`[data-leg="${t.dataset.add}"] tbody tr:last-child input`);ins[0]&&ins[0].focus();}
+  if(t.dataset.del){const[l,r]=t.dataset.del.split('-').map(Number);const L=S.legs[l];
+    L.rows.splice(r,1);if(!L.rows.length)L.rows.push(blankRow());render();}
+});
+const dlg=document.getElementById('dlg');
+document.getElementById('reset').onclick=()=>dlg.classList.add('on');
+document.getElementById('no').onclick=()=>dlg.classList.remove('on');
+document.getElementById('go').onclick=()=>{S=empty();isSample=false;dlg.classList.remove('on');render();};
+const toast=m=>{const t=document.getElementById('toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',1800)};
+document.getElementById('copy').onclick=async()=>{
+  const lines=['縦断測量観測計算簿',`場所\t${S.info.place||''}\t天候\t${S.info.weather||''}\t測器\t${S.info.inst||''}\t日付\t${S.info.date||''}\t観測者\t${S.info.obs||''}`];
+  S.legs.forEach(L=>{const R=calc(L);lines.push('',`【${L.name}】`,COLS.map(c=>c[1]).join('\t'));
+    L.rows.forEach((r,i)=>{const o=R.out[i];if(!r.p&&!r.bs&&!r.fs)return;
+      lines.push([r.p,r.d,r.bs,f3(o.ih),r.fs,o.corr==null?'':o.corr.toFixed(3),f3(o.adj),r.note].join('\t'))})});
+  try{await navigator.clipboard.writeText(lines.join('\n'));toast('コピーしました。Excelやメモに貼り付けできます')}catch(e){toast('コピーできませんでした')}
+};
+render();
+}
+</script>
+</main>
+</body>
+</html>
