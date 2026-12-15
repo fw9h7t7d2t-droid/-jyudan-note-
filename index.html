@@ -104,11 +104,33 @@ td.x button{border:0;min-height:40px;padding:0 10px;color:var(--mute);background
   ・「到着点の既知高」を入れると閉合差を出し、距離の比で補正量を配分します。距離が空欄のときは器械の据え付け回数で配分します。<br>
   ・距離は前の点からの区間距離です。<br>
   ・往に測点を入れると、復にも同じ数の枠と測点名が自動で入ります（灰色の文字）。並びは「往と同じ順／往の逆順」から選べます。復で測点を打ち直すと、そこは自動では変わりません。<br>
-  ・表の最後の行に入力すると、下に空の行が自動で増えます。
+  ・表の最後の行に入力すると、下に空の行が自動で増えます。<br>
+  ・測点の欄をタップすると選ぶ画面が出ます。TPとKBMを切り替えて、番号をタップするだけで入ります。次に使う番号は色付きで表示されます。候補にない名前は「直接入力」から打てます。
 </div>
 
 <div class="dlg" id="dlg"><div><p id="dlgmsg"></p><div class="row"><button id="no">やめる</button><button id="go">削除する</button></div></div></div>
 <div class="dlg" id="list"><div><h3>保存した計算簿</h3><div id="notes"></div><div class="row" style="margin-top:12px"><button id="close">閉じる</button></div></div></div>
+<style>
+.sheet{position:fixed;inset:0;background:rgb(0 0 0/.35);display:none;align-items:end;z-index:7}
+.sheet.on{display:flex}
+.sheet>div{background:var(--bg);width:100%;max-width:560px;margin:0 auto;border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
+.sheet .hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.sheet .hd b{font-size:15px;color:var(--mute);font-weight:500}
+.tabs{display:flex;gap:6px}
+.tabs button{min-width:72px;font-weight:600}
+.tabs button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+#grid button{padding:0 4px;font:600 15px Inter,sans-serif}
+#grid button.used{color:var(--mute);background:var(--soft)}
+#grid button.nx{background:var(--acc);color:#fff;border-color:var(--acc)}
+.sheet .ft{display:flex;gap:8px;margin-top:12px}
+.sheet .ft button{flex:1}
+</style>
+<div class="sheet" id="sheet"><div>
+  <div class="hd"><div class="tabs"><button data-tab="TP">TP</button><button data-tab="KBM">KBM</button></div><b id="shtitle"></b></div>
+  <div id="grid"></div>
+  <div class="ft"><button id="manual">直接入力</button><button id="clearp">消す</button><button id="sclose">閉じる</button></div>
+</div></div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -168,7 +190,7 @@ function calc(L){
 
 const COLS=[['p','測点',''],['d','距離 (m)','n'],['bs','後視','n'],['ih','器械高','c'],['fs','前視','n'],['corr','補正量','c'],['gh','真高','c gh'],['note','備考','']];
 function rowHTML(li,ri,r){
-  return '<tr>'+COLS.map(([k,,t])=>t.startsWith('c')?`<td class="${t}" data-o="${k}"></td>`:`<td><input data-l="${li}" data-r="${ri}" data-f="${k}" value="${esc(r[k])}" class="${t}${k==='p'&&r.auto?' auto':''}"${t==='n'?'inputmode="decimal"':''} aria-label="${k}"></td>`).join('')+`<td class="x"><button data-del="${li}-${ri}" aria-label="行を削除">×</button></td></tr>`;
+  return '<tr>'+COLS.map(([k,,t])=>t.startsWith('c')?`<td class="${t}" data-o="${k}"></td>`:`<td><input data-l="${li}" data-r="${ri}" data-f="${k}" value="${esc(r[k])}" class="${t}${k==='p'&&r.auto?' auto':''}" ${k==='p'?'readonly autocomplete="off"':''} ${t==='n'?'inputmode="decimal"':''} aria-label="${k}"></td>`).join('')+`<td class="x"><button data-del="${li}-${ri}" aria-label="行を削除">×</button></td></tr>`;
 }
 function render(){
   document.getElementById('legs').innerHTML=S.legs.map((L,li)=>`
@@ -291,6 +313,38 @@ document.getElementById('go').onclick=()=>{
   if(DB.cur===rmId){const n=DB.notes[0];if(n){DB.cur=n.id;S=n.data}else{DB.cur=null;S=empty()}isSample=false;render()}
   try{localStorage.setItem(DBKEY,JSON.stringify(DB))}catch(e){}
   rmId=null;dlg.classList.remove('on');drawList();
+};
+// 測点を選ぶ画面
+const sheet=document.getElementById('sheet');let target=null,tab='TP';
+function drawGrid(){
+  document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
+  const li=+target.dataset.l,used=S.legs[li].rows.map(r=>r.p);
+  const nums=used.map(v=>{const m=tab==='TP'?/^TP(\d+)$/.exec(v):/^KBM\.(\d+)$/.exec(v);return m?+m[1]:0});
+  const nx=Math.max(0,...nums)+1;
+  document.getElementById('grid').innerHTML=Array.from({length:20},(_,i)=>{
+    const v=tab==='TP'?`TP${i+1}`:`KBM.${i+1}`;
+    return `<button data-pick="${v}" class="${used.includes(v)?'used':''}${i+1===nx?' nx':''}">${v}</button>`}).join('');
+  document.getElementById('shtitle').textContent=`【${S.legs[li].name}】${+target.dataset.r+1}行目`;
+}
+function openSheet(inp){
+  target=inp;const v=inp.value;
+  tab=/^KBM/.test(v)||(!v&&+inp.dataset.r===0)?'KBM':'TP';
+  drawGrid();sheet.classList.add('on');
+}
+const closeSheet=()=>sheet.classList.remove('on');
+function setP(v){target.value=v;target.dispatchEvent(new Event('input',{bubbles:true}))}
+document.addEventListener('click',e=>{
+  const t=e.target;
+  if(t.matches&&t.matches('input[data-f="p"][readonly]')){openSheet(t);return}
+  if(t.closest('.tabs button')){tab=t.closest('button').dataset.tab;drawGrid();return}
+  const pk=t.closest('[data-pick]');if(pk){setP(pk.dataset.pick);closeSheet();return}
+  if(t===sheet)closeSheet();
+});
+document.getElementById('sclose').onclick=closeSheet;
+document.getElementById('clearp').onclick=()=>{setP('');closeSheet()};
+document.getElementById('manual').onclick=()=>{
+  const inp=target;closeSheet();inp.readOnly=false;inp.focus();
+  inp.addEventListener('blur',()=>{inp.readOnly=true},{once:true});
 };
 const toast=m=>{const t=document.getElementById('toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',1800)};
 document.getElementById('copy').onclick=async()=>{
